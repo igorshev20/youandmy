@@ -94,6 +94,16 @@ dialog{margin:auto;max-height:85vh}
 .ny nav::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 24' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 24V14Q20 2 45 12T95 13Q125 -4 160 14T215 17Q240 4 265 13T320 10Q350 -2 375 14T400 11V24Z'/%3E%3C/svg%3E") center/100% 100%;filter:drop-shadow(0 -2px 3px #5b6fb840);pointer-events:none}
 .ny h1::after{content:" 🎄"}
 @media(prefers-reduced-motion:reduce){#garland i::after{animation:none}.ny #snow{display:none}}
+.love2{text-align:center}
+.miss{width:150px;height:150px;border-radius:50%;margin:14px auto;display:block;font-size:18px;color:#fff;background:radial-gradient(circle at 35% 30%,#ff8fab,#ff3366 70%);animation:thump 1.4s ease-in-out infinite,ring 1.4s ease-out infinite;animation-delay:var(--beat)}
+.miss b{display:block;font-size:46px;line-height:1.2}
+.miss:active{filter:brightness(1.2)}
+.score{display:flex;justify-content:center;align-items:center;gap:22px;font:600 30px Unbounded,sans-serif}
+.score small{display:block;font:500 13px Nunito,sans-serif}
+.alive{display:inline-block;animation:thump 1.4s ease-in-out infinite;animation-delay:var(--beat)}
+@keyframes thump{0%,40%,100%{transform:scale(1)}12%{transform:scale(1.1)}26%{transform:scale(1.05)}}
+@keyframes ring{0%{box-shadow:0 0 0 0 #ff336699}100%{box-shadow:0 0 0 26px #ff336600}}
+@media(prefers-reduced-motion:reduce){.miss,.alive{animation:none}}
 </style>
 </head>
 <body>
@@ -110,6 +120,13 @@ dialog{margin:auto;max-height:85vh}
 <main id="main"></main>
 <button id="add" class="cta"></button>
 <nav id="nav"></nav>
+<dialog id="gear">
+  <p><b>Настройки пар</b></p>
+  <button id="take" style="width:100%;margin:8px 0">Перенести его пары ко мне</button>
+  <button id="back" style="width:100%;margin-bottom:8px">Вернуть как было</button>
+  <label>Обновлять записи<select id="rate"><option value="3">каждые 3 секунды</option><option value="5">каждые 5 секунд</option><option value="15">каждые 15 секунд</option><option value="60">раз в минуту</option></select></label>
+  <button data-a="close">Закрыть</button>
+</dialog>
 <dialog id="pick">
   <p><b>Кто ты?</b></p>
   <div id="people" style="margin:8px 0"></div>
@@ -158,7 +175,7 @@ const HIDE_AFTER = 60*1000; // выполненное уходит из «Дел
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.();
 ["gesturestart","gesturechange","dblclick"].forEach(n=>document.addEventListener(n, e=>e.preventDefault(), {passive:false}));
 const tgId = tg?.initDataUnsafe?.user?.id;
-const me = String(tgId || localStorage.getItem("who") || "me"); // вне Telegram «кто я» выбирается один раз
+const me = String(localStorage.getItem("who") || tgId || "me"); // выбранный профиль важнее аккаунта Telegram
 const key = new URLSearchParams(location.search).get("k");
 const online = DB && key;
 const url = p => `${DB}/pairs/${key}${p}.json`;
@@ -332,7 +349,7 @@ const partner = () => Object.entries(items).find(([k])=>k.startsWith("u-") && k!
 function pairsView(){
   const wk = parity(), mon = monday(pday), wd = (new Date(pday+"T00:00").getDay()+6)%7+1;
   const arr = Object.entries(items).filter(([,x])=>x.type==="lesson" && (x.by===me)!==his && x.wd===wd && (!wk||x.week==="both"||x.week===wk)).sort((a,b)=>a[1].start.localeCompare(b[1].start));
-  let h = `<div class="chips"><button data-a="mine" class="${his?"":"on"}">Мои пары</button><button data-a="his" class="${his?"on":""}">Его пары</button></div>
+  let h = `<div class="chips"><button data-a="mine" class="${his?"":"on"}">Мои пары</button><button data-a="his" class="${his?"on":""}">Его пары</button><button data-a="gear" aria-label="Настройки пар" style="flex:0 0 48px">⚙️</button></div>
   <div class="row" style="justify-content:space-between"><button data-a="prev">‹</button><b>${wk?(wk==="up"?"Верхняя":"Нижняя")+" неделя":"Неделя не выбрана"}</b><button data-a="next">›</button></div>
   <div class="chips">${["пн","вт","ср","чт","пт","сб","вс"].map((n,i)=>{const d=addDays(mon,i);return `<button data-wd="${d}" class="${d===pday?"on":""}">${n}<br>${+d.slice(8)}</button>`}).join("")}</div>`;
   h += `<p><small>Пн–вс: ${nice(mon)} – ${nice(addDays(mon,6))}</small></p>`;
@@ -392,7 +409,73 @@ $("lsave").onclick = () => {
 };
 
 // раздел «Мы»
-const QUESTIONS = ["Что тебя сегодня порадовало?","За что ты мне благодарен?","Куда бы ты хотел поехать вдвоём?","Какой наш момент ты любишь вспоминать?","Как тебя поддержать, когда тяжело?","Какая песня напоминает тебе обо мне?","Что попробуем вместе впервые?","Что тебя зацепило во мне сначала?","Каким будет идеальный выходной?","Что ты давно хотел мне сказать?"];
+const QUESTIONS = [
+"Что тебя сегодня порадовало?",
+"За что ты мне благодарен?",
+"Куда бы ты хотел поехать вдвоём?",
+"Какой наш момент ты любишь вспоминать?",
+"Как тебя поддержать, когда тяжело?",
+"Какая песня напоминает тебе обо мне?",
+"Что попробуем вместе впервые?",
+"Что тебя зацепило во мне сначала?",
+"Каким будет идеальный выходной?",
+"Что ты давно хотел мне сказать?",
+"Что ты подумал, когда мы впервые заговорили?",
+"Какая моя привычка кажется тебе милой?",
+"Что приготовим вместе в следующий раз?",
+"Какой фильм посмотрим вдвоём?",
+"Что тебя сейчас беспокоит?",
+"Чем ты гордишься за эту неделю?",
+"О чём ты мечтал в детстве?",
+"Как выглядит твой идеальный вечер?",
+"Какое у нас будет первое общее путешествие?",
+"Какой комплимент тебе приятнее всего слышать?",
+"Что помогает тебе отдохнуть после пар?",
+"Какой мой смайлик или фраза самые мои?",
+"Что нового ты хочешь освоить?",
+"Какое место в городе станет нашим?",
+"Что тебе нравится в наших разговорах?",
+"Чего тебе хочется больше в наших отношениях?",
+"Как ты любишь мириться после ссоры?",
+"Какая у тебя любимая еда, когда грустно?",
+"Что бы мы сделали, будь у нас свободная неделя?",
+"Какой подарок тебя по-настоящему обрадует?",
+"Что тебя всегда смешит?",
+"Какой ты видишь нашу первую годовщину?",
+"Какую игру пройдём вместе?",
+"Что ты ценишь в дружбе?",
+"Что сегодня было самым трудным?",
+"Какой запах или вкус напоминает о зиме?",
+"Как встретим Новый год нашей мечты?",
+"Что во мне тебя удивило?",
+"Какую традицию заведём для двоих?",
+"Когда ты чувствуешь, что о тебе заботятся?",
+"Какой сериал ты готов пересматривать?",
+"Кем ты видишь себя через пять лет?",
+"Что мне стоит знать о тебе, но я не спрашивал?",
+"Какое наше фото ты хочешь сделать?",
+"Что тебя вдохновляет прямо сейчас?",
+"Какой суперсилой ты бы поделился со мной?",
+"Что ты делаешь, когда скучаешь по мне?",
+"Какую песню включим в дороге?",
+"За что ты хочешь себя похвалить?",
+"Чего ты ждёшь от завтрашнего дня?"
+];
+// новый вопрос каждые 5 часов; порядок случайный, но одинаковый на обоих телефонах, без повторов за круг
+const SLOT = 5*36e5;
+function shuffled(cycle){
+  let seed = (cycle*2654435761)>>>0;
+  const rand = () => { seed = (seed+0x6D2B79F5)>>>0; let t = seed;
+    t = Math.imul(t^(t>>>15), t|1); t ^= t+Math.imul(t^(t>>>7), t|61); return ((t^(t>>>14))>>>0)/4294967296 };
+  const a = QUESTIONS.map((_,i)=>i);
+  for(let i=a.length-1;i>0;i--){ const j = Math.floor(rand()*(i+1)); [a[i],a[j]] = [a[j],a[i]] }
+  return a;
+}
+function question(slot){
+  const n = QUESTIONS.length, cycle = Math.floor(slot/n), a = shuffled(cycle);
+  if(a[0]===shuffled(cycle-1)[n-1]) [a[0],a[1]] = [a[1],a[0]]; // без повтора на стыке кругов
+  return QUESTIONS[a[slot%n]];
+}
 function until(md){
   const today = iso(new Date()); let y = +today.slice(0,4), d = y+md;
   if(d<today) d = (y+1)+md;
@@ -405,21 +488,36 @@ function nextDates(){
   if(partner()?.bday) out.push(["Его день рождения",until(partner().bday.slice(4))]);
   return out.filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1]).map(([n,k])=>`${n}: <b>${k?`через ${k} ${plural(k)}`:"сегодня!"}</b>`).join("<br>");
 }
+const ago = t => { const m = Math.floor((Date.now()-t)/60000); return m<2 ? "только что" : m<60 ? `${m} мин назад` : new Date(t).toLocaleString("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) };
+function missView(){
+  const today = iso(new Date()), stats = Object.values(items).filter(x=>x.type==="stat");
+  const sum = (mine, from) => stats.filter(x=>(x.by===me)===mine && x.d>=from).reduce((n,x)=>n+x.n,0);
+  const last = Math.max(0, ...stats.map(x=>x.at));
+  const seen = Math.max(0, ...Object.entries(items).filter(([k,x])=>x.type==="seen" && k!=="seen-"+me).map(([,x])=>x.at));
+  const days = [...new Set(stats.map(x=>x.d))].sort().reverse().slice(0,7);
+  document.body.style.setProperty("--beat", -(Date.now()%1400)+"ms"); // чтобы пульс не сбивался при обновлении
+  return `<section class="box love2"><button class="miss" data-a="miss"><b>💗</b>Скучаю</button>
+  <div class="score"><div>${sum(true,today)}<small>я</small></div>${Date.now()-last<72e5 ? `<span class="alive">❤️</span>` : "<span>💔</span>"}<div>${sum(false,today)}<small>он</small></div></div>
+  <p><small>${last?`Последнее «скучаю»: ${ago(last)}`:"Пока никто не нажимал"}<br>Он заходил: ${seen?ago(seen):"пока неизвестно"}</small></p></section>
+  <section class="box"><h2>Статистика «Скучаю»</h2>За 7 дней: я ${sum(true,addDays(today,-6))}, он ${sum(false,addDays(today,-6))}<br>За всё время: я ${sum(true,"")}, он ${sum(false,"")}
+  ${days.map(d=>`<br><small>${nice(d)}: я ${sum(true,d)-sum(true,addDays(d,1))}, он ${sum(false,d)-sum(false,addDays(d,1))}</small>`).join("")}</section>`;
+}
 function usView(){
   const today = iso(new Date()), all = Object.entries(items), week = Date.parse(monday(today)+"T00:00");
   const other = prefix => all.find(([k])=>k.startsWith(prefix) && !k.endsWith("-"+me))?.[1];
   const mood = x => x?.d===today ? esc(x.m) : "пока нет";
-  const a = items[`q-${today}-${me}`], b = other(`q-${today}-`), miss = other("miss-");
-  const q = QUESTIONS[Math.floor(Date.parse(today)/864e5)%QUESTIONS.length];
+  const slot = Math.floor(Date.now()/SLOT), left = Math.ceil(((slot+1)*SLOT-Date.now())/6e4);
+  const a = items[`q-${slot}-${me}`], b = other(`q-${slot}-`), miss = other("miss-");
+  const q = question(slot);
   let mine = 0, theirs = 0, late = 0;
   for(const [,x] of all){ if(!isTask(x)) continue;
     for(const [k,t] of Object.entries(x.doneBy||{})) if(t>=week) k===me ? mine++ : theirs++;
     if(!isDone(x) && x.date<today) late++; }
   const del = id => `data-swipe="${id}"`;
-  return `<section class="box"><button class="cta" data-a="miss">Скучаю 💞</button>${miss?`<br><small>Он скучал ${new Date(miss.at).toLocaleString("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</small>`:""}</section>
+  return `${missView()}
   <section class="box"><h2>Важные даты</h2>${nextDates()}</section>
   <section class="box"><h2>Настроение</h2>Я: ${mood(items["mood-"+me])}, он: ${mood(other("mood-"))}<div class="chips">${["😊","🥰","😐","😴","😢","😤"].map(m=>`<button data-a="mood" data-id="${m}">${m}</button>`).join("")}</div></section>
-  <section class="box"><h2>Вопрос дня</h2>${q}<p>${a?`Я: ${esc(a.text)}<br>${b?`Он: ${esc(b.text)}`:"<small>Ждём его ответ</small>"}`:`<button data-a="answer">Ответить</button> <small>${b?"Он уже ответил":""}</small>`}</p></section>
+  <section class="box"><h2>Вопрос дня</h2>${q}<br><small>Новый через ${Math.floor(left/60)} ч ${left%60} мин</small><p>${a?`Я: ${esc(a.text)}<br>${b?`Он: ${esc(b.text)}`:"<small>Ждём его ответ</small>"}`:`<button data-a="answer">Ответить</button> <small>${b?"Он уже ответил":""}</small>`}</p></section>
   <section class="box"><h2>Неделя</h2>Выполнено: я ${mine}, он ${theirs}. Просрочено: ${late}.</section>
   <h2>Хотим вместе</h2><p class="row"><button data-a="wish">Добавить</button><button data-a="random">Выбрать случайное</button></p>
   ${all.filter(([,x])=>x.type==="wish").map(([id,x])=>`<article class="item" ${del(id)}><div>${esc(x.title)}</div></article>`).join("")}
@@ -445,6 +543,7 @@ const actions = {
   close: b => b.closest("dialog").close(),
   mine: () => his=false, his: () => his=true,
   prev: () => pday=addDays(pday,-7), next: () => pday=addDays(pday,7),
+  gear: () => { $("rate").value = rate; $("back").disabled = !items.bak; $("gear").showModal() },
   fix: () => fixWeek=true,
   up: () => (fixWeek=false, put("u-"+me, {...items["u-"+me], up:monday(pday)})),
   low: () => (fixWeek=false, put("u-"+me, {...items["u-"+me], up:addDays(monday(pday),-7)})),
@@ -453,9 +552,13 @@ const actions = {
   event: (b,id) => open(null, {type:"plan", lesson:id, extra:items[id].title, date:pday, who:his?"!"+me:me}),
   ledit: (b,id) => openLes(id),
   ldel: (b,id) => confirm("Удалить пару из расписания?") && put(id,null),
-  miss: () => { put("miss-"+me, {type:"miss", at:Date.now()}); burst() },
+  miss: () => {
+    const now = Date.now(), d = iso(new Date()), k = `stat-${d}-${me}`, old = items[k];
+    put(k, {type:"stat", by:me, d, at:now, n:(old?.n||0)+1, t:[...(old?.t||[]), now]});
+    put("miss-"+me, {type:"miss", at:now}); burst();
+  },
   mood: (b,m) => put("mood-"+me, {type:"mood", d:iso(new Date()), m}),
-  answer: () => ask("Мой ответ", false, text => put(`q-${iso(new Date())}-${me}`, {type:"ans", text})),
+  answer: () => { const slot = Math.floor(Date.now()/SLOT); ask(question(slot), false, text => put(`q-${slot}-${me}`, {type:"ans", text})) },
   wish: () => ask("Что хотим?", false, title => put(uid(), {type:"wish", title})),
   random: () => { const w = Object.values(items).filter(x=>x.type==="wish"); alert(w.length ? w[Math.floor(Math.random()*w.length)].title : "Сначала добавьте хотелки") },
   mem: () => ask("Что запомнилось?", true, (text,photoId) => put(uid(), {type:"mem", text, photoId, d:iso(new Date())}))
@@ -512,7 +615,6 @@ $("edit").onclick = e => {
   $("whoami").textContent = tg?.initDataUnsafe?.user ? `Ты вошёл как ${tg.initDataUnsafe.user.first_name}, ID ${me}` : "Выбор сохранён на этом телефоне";
   $("pname").value = u.name || tg?.initDataUnsafe?.user?.first_name?.slice(0,16) || "";
   $("pcolor").value = u.color || "#4c5bd4"; $("psince").value = TOGETHER; $("pfile").value = "";
-  $("switch").hidden = !!tgId;
   $("set").showModal();
 };
 $("pfile").onchange = async e => {
@@ -613,7 +715,19 @@ document.body.onclick = e => {
   if(d.no) put(d.no, {...items[d.no], status:"no"});
   if(d.move) open(d.move);
 };
-setInterval(()=>{ if(document.hidden) return; online ? load() : render() }, 5000);
+let rate = +localStorage.getItem("rate") || 5, syncTimer;
+function schedule(){
+  clearInterval(syncTimer);
+  syncTimer = setInterval(()=>{ if(document.hidden) return; online ? load() : render() }, rate*1000);
+}
+// отметка о последнем заходе, раз в минуту и без всплывающих ошибок
+function ping(){
+  if(document.hidden || !items["u-"+me]) return;
+  const v = {type:"seen", at:Date.now()}; items["seen-"+me] = v;
+  if(online) fetch(url("/seen-"+me), {method:"PUT", body:JSON.stringify(v)}).catch(()=>{});
+  else localStorage.setItem("us", JSON.stringify(items));
+}
+schedule(); setInterval(ping, 60000); document.addEventListener("visibilitychange", ping);
 // новогоднее оформление само включается с декабря по 14 января
 function winter(){
   const d = new Date();
@@ -662,10 +776,25 @@ $("newme").onclick = async () => {
   await put("u-"+id, {name});
   if(items["u-"+id]) choose(id);
 };
+// перед переносом запоминаем, чьи были пары, чтобы вернуть
+$("take").onclick = () => {
+  const list = Object.entries(items).filter(([,x])=>x.type==="lesson" && x.by!==me);
+  if(!list.length) return alert("Переносить нечего: все пары уже твои.");
+  if(!confirm(`Перенести ко мне все пары из «Его пары» (${list.length} за всю неделю)?`)) return;
+  put("bak", {type:"bak", list:Object.fromEntries(list.map(([id,x])=>[id,x.by]))});
+  list.forEach(([id,x])=>put(id,{...x, by:me}));
+  $("gear").close();
+};
+$("back").onclick = () => {
+  if(!items.bak || !confirm("Вернуть пары, как было до переноса?")) return;
+  for(const [id,by] of Object.entries(items.bak.list)) if(items[id]) put(id,{...items[id], by});
+  put("bak", null); $("gear").close();
+};
+$("rate").onchange = () => { rate = +$("rate").value; localStorage.setItem("rate", rate); schedule() };
 $("switch").onclick = () => { $("set").close(); askWho() };
 $("pick").oncancel = e => e.preventDefault();
 winter();
-load().then(() => { if(!tgId && !localStorage.getItem("who") && !offline) askWho() });
+load().then(() => { ping(); render(); if(!offline && !localStorage.getItem("who") && (!tgId || (!items["u-"+tgId] && Object.entries(items).some(([k,x])=>k.startsWith("u-") && x.name)))) askWho() });
 </script>
 </body>
 </html>
