@@ -411,7 +411,7 @@ const me = String(localStorage.getItem("who") || tgId || "me"); // выбран�
 // ключ запоминаем на устройстве: иконка с экрана «Домой» и пуши могут открыться без ?k=
 const key = new URLSearchParams(location.search).get("k") || localStorage.getItem("k");
 if(key) localStorage.setItem("k", key);
-const VAPID_PUBLIC = ""; // открытый ключ из keys.html (для пуш-уведомлений)
+const VAPID_PUBLIC = "BBouEWK-zdpfcHNm5-6AdckclAp-6VyqZowfQUOWTkAIAxLGbXvSPxXOVB-bJf85YndzEz-vzaYFQI77M1hwzsg"; // открытый ключ из keys.html (для пуш-уведомлений)
 const online = DB && key;
 const url = p => `${DB}/pairs/${key}${p}.json`;
 const $ = id => document.getElementById(id);
